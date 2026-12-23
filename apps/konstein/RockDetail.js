@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, G, Marker, Path, Rect, Circle, Text as SvgText } from 'react-native-svg';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -101,6 +101,21 @@ export default function RockDetail({ rockId, distribution, onBack }) {
   const [infoOpen, setInfoOpen] = useState(false);
   const [bottomPanel, setBottomPanel] = useState(null);
   const [photo, setPhoto] = useState(null);
+  const topoScrollRef = useRef(null);
+  const tabsScrollRef = useRef(null);
+  const tabLayouts = useRef({});
+  const tabsWidth = useRef(0);
+
+  function selectTopo(id) {
+    setSector(id);
+    setSelectedRoute(null);
+    // The content viewport can be deep in the previous sector's route list.
+    topoScrollRef.current?.scrollTo({ y: 0, animated: true });
+    const layout = tabLayouts.current[id];
+    if (layout) {
+      tabsScrollRef.current?.scrollTo({ x: Math.max(0, layout.x - (tabsWidth.current - layout.width) / 2), animated: true });
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -136,10 +151,10 @@ export default function RockDetail({ rockId, distribution, onBack }) {
       <Text style={styles.title}>{rock.name}</Text>
       {rock.banned ? <Text style={styles.warning}>Sperrung hinterlegt. Bitte aktuelle Informationen vor Ort prüfen.</Text> : null}
     </View>
-    {topos.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabsScroll} contentContainerStyle={styles.tabs}>
-      {topos.map((item) => <Pressable key={item.id} onPress={() => { setSector(item.id); setSelectedRoute(null); }} style={[styles.tab, sector === item.id && styles.tabSelected]} accessibilityRole="tab" accessibilityState={{ selected: sector === item.id }}><Text style={styles.tabText}>{item.name}</Text></Pressable>)}
+    {topos.length > 1 && <ScrollView ref={tabsScrollRef} horizontal showsHorizontalScrollIndicator={false} style={styles.tabsScroll} contentContainerStyle={styles.tabs} onLayout={(event) => { tabsWidth.current = event.nativeEvent.layout.width; }}>
+      {topos.map((item) => <Pressable key={item.id} testID={`topo-tab-${item.id}`} onLayout={(event) => { tabLayouts.current[item.id] = event.nativeEvent.layout; }} onPress={() => selectTopo(item.id)} style={[styles.tab, sector === item.id && styles.tabSelected]} accessibilityRole="tab" accessibilityState={{ selected: sector === item.id }}><Text style={styles.tabText}>{item.name}</Text></Pressable>)}
     </ScrollView>}
-    <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+    <ScrollView ref={topoScrollRef} testID="topo-content" style={styles.body} contentContainerStyle={styles.bodyContent}>
       {topo ? <><Topo topo={topo} routes={sectorRoutes} selectedRoute={selectedRoute} onSelectRoute={setSelectedRoute} /></> : <Text style={styles.muted}>Kein Topo verfügbar.</Text>}
       {route && <View style={styles.selection}><Text style={styles.selectedTitle}>{route.name} · {route.grade || 'Projekt'}</Text>{route.first_ascent ? <Text style={styles.paragraph}>Erstbegehung: {route.first_ascent}{route.year_first_ascent ? ` (${route.year_first_ascent})` : ''}</Text> : null}</View>}
       {sectorRoutes.map((item, index) => <Pressable key={item.id} style={[styles.routeRow, selectedRoute === item.id && styles.routeSelected]} onPress={() => setSelectedRoute(selectedRoute === item.id ? null : item.id)} accessibilityRole="button" accessibilityLabel={`${index + 1}, ${item.name}, ${item.grade || 'Projekt'}`}>
