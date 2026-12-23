@@ -1,22 +1,28 @@
 import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
-import { ActivityIndicator, FlatList, Linking, Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Info, ListOrdered, Map, X } from 'lucide-react-native';
+import { ActivityIndicator, FlatList, Linking, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Baby, Bike, Info, ListOrdered, Map, Mountain, Plus, Sun, TrainFront, Umbrella } from 'lucide-react-native';
 
 // The bundled database is copied into writable app storage on first launch.
 // Subsequent launches use that local copy, even without an internet connection.
 const databaseAsset = { assetId: require('./assets/konstein.db') };
+const filters = [
+  { key: 'child_friendly', label: 'Kinderfreundlich', Icon: Baby },
+  { key: 'sunny', label: 'Sonnig', Icon: Sun },
+  { key: 'rain', label: 'Regenschutz', Icon: Umbrella },
+  { key: 'train', label: 'Mit Bahn erreichbar', Icon: TrainFront },
+  { key: 'bike', label: 'Mit Bahn und Fahrrad erreichbar', Icon: Bike },
+];
 
 function CragList() {
   const db = useSQLiteContext();
   const [crags, setCrags] = useState([]);
   const [routes, setRoutes] = useState([]);
   const [selectedCrag, setSelectedCrag] = useState(null);
-  const [search, setSearch] = useState('');
+  const [activeFilters, setActiveFilters] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [infoView, setInfoView] = useState(null);
   const [areaInfo, setAreaInfo] = useState('');
   const [topRoutes, setTopRoutes] = useState([]);
@@ -29,6 +35,7 @@ function CragList() {
         // Read the local database, not the network. A route count is included per crag.
         const result = await db.getAllAsync(`
           SELECT rock.id, rock.name, rock.height, rock.orientation, rock.banned,
+                 rock.child_friendly, rock.sunny, rock.rain, rock.train, rock.bike,
                  COUNT(routes.id) AS route_count
           FROM rock LEFT JOIN routes ON routes.rock_id = rock.id
           GROUP BY rock.id ORDER BY rock.nr, rock.name
@@ -62,7 +69,6 @@ function CragList() {
   }, [db, selectedCrag]);
 
   async function openInfoView(view) {
-    setMenuOpen(false);
     setInfoView(view);
     setInfoError('');
     try {
@@ -97,58 +103,50 @@ function CragList() {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-  const items = (selectedCrag ? routes : crags).filter((item) =>
-    item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
+  const filteredCrags = crags.filter((crag) =>
+    filters.every(({ key }) => !activeFilters[key] || crag[key] === 1)
   );
+  const items = selectedCrag ? routes : filteredCrags;
   return (
     <SafeAreaView style={styles.screen}>
+      {infoView === null ? (
+        <>
       <View style={styles.header}>
-        {selectedCrag && <Pressable onPress={() => { setSelectedCrag(null); setSearch(''); setLoading(false); setError(''); }}><Text style={styles.back}>‹ Alle Felsen</Text></Pressable>}
-        <View style={styles.areaInformation}>
-          <Text style={styles.title}>{selectedCrag ? selectedCrag.name : 'Konstein'}</Text>
-          {!selectedCrag && (
-            <Pressable
-              style={styles.infoButton}
-              onPress={() => setMenuOpen((open) => !open)}
-              accessibilityRole="button"
-              accessibilityLabel="Weitere Informationen"
-              accessibilityState={{ expanded: menuOpen }}
-              hitSlop={8}
-            >
-              <Info size={20} color="#1d3326" />
-            </Pressable>
-          )}
-        </View>
-        {!selectedCrag && menuOpen && (
-          <View style={styles.infoMenu}>
-            <Pressable style={styles.menuItem} accessibilityRole="button" onPress={() => openInfoView('concept')}>
-              <Info size={18} color="#1d3326" /><Text style={styles.menuText}>Kletterkonzeption</Text>
-            </Pressable>
-            <Pressable style={styles.menuItem} accessibilityRole="button" onPress={() => openInfoView('top')}>
-              <ListOrdered size={18} color="#1d3326" /><Text style={styles.menuText}>Top 100</Text>
-            </Pressable>
-            <Pressable style={styles.menuItem} accessibilityRole="button" onPress={() => openInfoView('map')}>
-              <Map size={18} color="#1d3326" /><Text style={styles.menuText}>Übersichtskarte</Text>
-            </Pressable>
+        {selectedCrag && <Pressable onPress={() => { setSelectedCrag(null); setLoading(false); setError(''); }}><Text style={styles.back}>‹ Alle Felsen</Text></Pressable>}
+        <Text style={styles.title}>{selectedCrag ? selectedCrag.name : 'Konstein'}</Text>
+        {!selectedCrag && (
+          <View style={styles.filters} accessibilityLabel="Felsen filtern">
+            {filters.map(({ key, label, Icon }) => {
+              const selected = !!activeFilters[key];
+              const color = selected ? '#ffffff' : '#1d3326';
+              return (
+                <Pressable key={key} style={[styles.filterButton, selected && styles.filterSelected]}
+                  accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: selected }}
+                  onPress={() => setActiveFilters((current) => ({ ...current, [key]: !current[key] }))}>
+                  {key === 'bike' && <><TrainFront size={18} color={color} /><Plus size={12} color={color} /></>}
+                  <Icon size={18} color={color} />
+                </Pressable>
+              );
+            })}
           </View>
         )}
-        <Text style={styles.subtitle}>{selectedCrag ? `${selectedCrag.route_count} Routen` : `${crags.length} Felsen`}</Text>
+        <Text style={styles.subtitle}>{selectedCrag ? `${selectedCrag.route_count} Routen` : `${filteredCrags.length} Felsen`}</Text>
         {selectedCrag?.banned ? <Text style={styles.warning}>Sperrung hinterlegt. Bitte aktuelle Informationen vor Ort prüfen.</Text> : null}
-        <TextInput style={styles.search} value={search} onChangeText={setSearch} placeholder={selectedCrag ? 'Route suchen' : 'Fels suchen'} accessibilityLabel={selectedCrag ? 'Route suchen' : 'Fels suchen'} />
       </View>
+      <View style={styles.content}>
       {loading ? <ActivityIndicator style={styles.loading} /> : error ? <Text style={styles.message}>Daten konnten nicht geladen werden: {error}</Text> : (
         <FlatList
           data={items}
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={styles.list}
-          ListEmptyComponent={<Text style={styles.message}>Keine Ergebnisse gefunden.</Text>}
+          ListEmptyComponent={<Text style={styles.message}>{selectedCrag ? 'Keine Routen gefunden.' : 'Keine Felsen für diese Filter gefunden.'}</Text>}
           renderItem={({ item }) => selectedCrag ? (
             <View style={styles.card}>
               <View style={styles.row}><Text style={styles.cardTitle}>{item.name}</Text><Text style={styles.grade}>{item.grade || '–'}</Text></View>
               {item.first_ascent ? <Text style={styles.detail}>Erstbegehung: {item.first_ascent}</Text> : null}
             </View>
           ) : (
-            <Pressable style={styles.card} onPress={() => { setSearch(''); setRoutes([]); setError(''); setLoading(true); setMenuOpen(false); setSelectedCrag(item); }} accessibilityRole="button">
+            <Pressable style={styles.card} onPress={() => { setRoutes([]); setError(''); setLoading(true); setSelectedCrag(item); }} accessibilityRole="button">
               <View style={styles.row}><Text style={styles.cardTitle}>{item.name}</Text><Text style={styles.chevron}>›</Text></View>
               <Text style={styles.detail}>{[`${item.route_count} Routen`, item.height ? `${item.height} m` : null, item.orientation].filter(Boolean).join(' · ')}</Text>
               {item.banned ? <Text style={styles.warning}>Sperrung hinterlegt</Text> : null}
@@ -156,13 +154,12 @@ function CragList() {
           )}
         />
       )}
-      <Modal visible={infoView !== null} animationType="slide" onRequestClose={() => setInfoView(null)}>
-        <SafeAreaView style={styles.screen}>
+      </View>
+        </>
+      ) : (
+        <View style={styles.content}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{infoView === 'concept' ? 'Kletterkonzeption' : infoView === 'top' ? 'Top 100' : 'Übersichtskarte'}</Text>
-            <Pressable onPress={() => setInfoView(null)} accessibilityRole="button" accessibilityLabel="Schließen" hitSlop={8} style={styles.infoButton}>
-              <X size={22} color="#1d3326" />
-            </Pressable>
           </View>
           {infoError ? <Text style={styles.message}>Daten konnten nicht geladen werden: {infoError}</Text> : infoView === 'concept' ? (
             <ScrollView contentContainerStyle={styles.modalContent}><Text style={styles.conceptText}>{conceptText || 'Lade Informationen …'}</Text></ScrollView>
@@ -183,8 +180,27 @@ function CragList() {
               </Pressable>
             </View>
           )}
-        </SafeAreaView>
-      </Modal>
+        </View>
+      )}
+      <View style={styles.bottomBar} accessibilityLabel="Bereiche">
+        {[
+          { key: null, label: 'Felsen', Icon: Mountain },
+          { key: 'map', label: 'Karte', Icon: Map },
+          { key: 'top', label: 'Top 100', Icon: ListOrdered },
+          { key: 'concept', label: 'Konzeption', Icon: Info },
+        ].map(({ key, label, Icon }) => {
+          const selected = infoView === key;
+          return (
+            <Pressable key={label} style={styles.bottomItem} accessibilityRole="tab"
+              accessibilityLabel={key === 'concept' ? 'Kletterkonzeption' : label}
+              accessibilityState={{ selected }}
+              onPress={() => key === null ? setInfoView(null) : openInfoView(key)}>
+              <Icon size={21} color={selected ? '#315b40' : '#718078'} strokeWidth={selected ? 2.5 : 2} />
+              <Text style={[styles.bottomLabel, selected && styles.bottomLabelSelected]}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
       <StatusBar style="dark" />
     </SafeAreaView>
   );
@@ -202,10 +218,11 @@ export default function App() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#ffffff' },
-  infoButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#e1e5e1', borderRadius: 9 },
-  infoMenu: { alignSelf: 'flex-end', minWidth: 210, marginTop: 6, marginBottom: 8, paddingVertical: 5, backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#e1e5e1', elevation: 3, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
-  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 14 },
-  menuText: { color: '#1d3326', fontSize: 15 },
+  content: { flex: 1 },
+  bottomBar: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#e1e5e1', backgroundColor: '#ffffff', paddingHorizontal: 6, paddingTop: 6, paddingBottom: 4 },
+  bottomItem: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  bottomLabel: { color: '#718078', fontSize: 11 },
+  bottomLabelSelected: { color: '#315b40', fontWeight: '700' },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 22, borderBottomWidth: 1, borderColor: '#e1e5e1' },
   modalTitle: { fontSize: 23, fontWeight: '700', color: '#1d3326' },
   modalContent: { padding: 22 },
@@ -215,12 +232,12 @@ const styles = StyleSheet.create({
   topDetails: { flex: 1 },
   mapLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'flex-start', marginTop: 20, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#315b40', borderRadius: 9 },
   mapLinkText: { color: '#fff', fontWeight: '600' },
-  areaInformation: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   header: { paddingHorizontal: 22, paddingTop: 24, paddingBottom: 12 },
-  eyebrow: { color: '#607a66', fontSize: 11, fontWeight: '700', letterSpacing: 1.5 },
   title: { color: '#1d3326', fontSize: 36, fontWeight: '700', marginTop: 5 },
   subtitle: { color: '#647269', marginTop: 4, marginBottom: 20 },
-  search: { backgroundColor: '#fff', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 16 },
+  filterButton: { height: 44, minWidth: 44, paddingHorizontal: 10, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: '#e1e5e1', borderRadius: 9 },
+  filterSelected: { backgroundColor: '#315b40', borderColor: '#315b40' },
   list: { paddingHorizontal: 22, paddingBottom: 30 },
   card: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginTop: 10 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
