@@ -88,7 +88,7 @@ const legendItems = [
 function SymbolLegend() {
   return <ScrollView contentContainerStyle={styles.modalContent}>
     {legendItems.map(({ label, Icon, stars = 1 }) => <View key={label} style={styles.legendRow} accessible accessibilityLabel={stars > 1 ? `${stars} Sterne: ${label}` : label}>
-      <View style={styles.legendIcons}>{Array.from({ length: stars }, (_, index) => <Icon key={index} size={19} color="#000" />)}</View>
+      <View style={styles.legendIcons}>{Array.from({ length: stars }, (_, index) => <Icon key={index} size={19} color={Icon === Star ? '#a16207' : Icon === TriangleAlert ? '#b91c1c' : '#000'} />)}</View>
       <Text style={styles.legendText}>{label}</Text>
     </View>)}
   </ScrollView>;
