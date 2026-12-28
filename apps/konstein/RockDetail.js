@@ -5,6 +5,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, FileText, Flower2, Image as ImageIcon, Info, Leaf, MapPin, Skull, Star, Trash, TriangleAlert, TvMinimalPlay, X } from 'lucide-react-native';
 import { galleryImages, topoImages } from './rockAssets';
 import routeComments from './routeComments.json';
+import { getRockDetails } from './database/queries';
 
 // The export contains PHP-style path arrays; these values are data, never evaluated as code.
 function parsePaths(raw) {
@@ -150,16 +151,8 @@ export default function RockDetail({ rockId, distribution, onBack }) {
     let active = true;
     async function load() {
       try {
-        const rock = await db.getFirstAsync('SELECT * FROM rock WHERE id = ?', [rockId]);
-        if (!rock) throw new Error('Fels nicht gefunden');
-        const [translation, topos, routes, photos, videos] = await Promise.all([
-          db.getFirstAsync("SELECT * FROM rock_translation WHERE rock_id = ? AND locale = 'de'", [rockId]),
-          db.getAllAsync('SELECT * FROM topo WHERE rocks_id = ? ORDER BY number, id', [rockId]),
-          db.getAllAsync('SELECT * FROM routes WHERE rock_id = ? ORDER BY topo_id, nr, id', [rockId]),
-          db.getAllAsync("SELECT * FROM photos WHERE status = 'approved' AND (belongs_to_rock_id = ? OR belongs_to_route_id IN (SELECT id FROM routes WHERE rock_id = ?)) ORDER BY id", [rockId, rockId]),
-          db.getAllAsync('SELECT * FROM videos WHERE video_rocks_id = ? OR video_routes_id IN (SELECT id FROM routes WHERE rock_id = ?) ORDER BY id', [rockId, rockId]),
-        ]);
-        if (active) { setData({ rock, translation, topos, routes, photos, videos }); setSector(topos[0]?.id ?? null); }
+        const result = await getRockDetails(db, rockId);
+        if (active) { setData(result); setSector(result.topos[0]?.id ?? null); }
       } catch (e) { if (active) setError(e.message); }
     }
     load();
