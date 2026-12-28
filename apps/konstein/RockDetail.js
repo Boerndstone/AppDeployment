@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, G, Marker, Path, Rect, Circle, Text as SvgText } from 'react-native-svg';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, FileText, Flower2, Image as ImageIcon, Info, Leaf, MapPin, Skull, Star, Trash, TriangleAlert, TvMinimalPlay, X } from 'lucide-react-native';
+import { ArrowLeft, ChevronLeft, ChevronRight, FileText, Flower2, Image as ImageIcon, Info, Leaf, MapPin, Skull, Star, Trash, TriangleAlert, TvMinimalPlay, X } from 'lucide-react-native';
 import { galleryImages, topoImages } from './rockAssets';
 import routeComments from './routeComments.json';
 import { getRockDetails } from './database/queries';
@@ -97,11 +97,41 @@ function PhotoViewer({ photos, initialPhotoId, onClose }) {
 function Topo({ topo, routes, selectedRoute, onSelectRoute }) {
   const image = topoImages[topo.image];
   const paths = parsePaths(topo.path_collection);
+  const [tooltip, setTooltip] = useState(null);
+  const [topoSize, setTopoSize] = useState({ width: 0, height: 0 });
+  const [tooltipHeight, setTooltipHeight] = useState(0);
+
+  useEffect(() => {
+    if (tooltip && selectedRoute !== tooltip.route.id) setTooltip(null);
+  }, [selectedRoute, tooltip]);
+
   if (!image) return <Text style={styles.muted}>Für diesen Sektor ist kein Topo-Bild vorhanden.</Text>;
   const pathsMatch = paths.length === routes.length;
-  return <><View style={styles.topoContainer}>
+  const tooltipWidth = Math.min(260, Math.max(0, topoSize.width - 16));
+  const badgeX = tooltip ? tooltip.x / 1024 * topoSize.width : 0;
+  const badgeY = tooltip ? tooltip.y / 820 * topoSize.height : 0;
+  const tooltipLeft = Math.max(8, Math.min(badgeX - tooltipWidth / 2, topoSize.width - tooltipWidth - 8));
+  const measuredHeight = tooltipHeight || 70;
+  const tooltipTop = badgeY > measuredHeight + 12
+    ? badgeY - measuredHeight - 8
+    : Math.min(badgeY + 20, Math.max(8, topoSize.height - measuredHeight - 8));
+
+  function selectPath(route, x, y) {
+    if (!route) return;
+    if (tooltip?.route.id === route.id) {
+      setTooltip(null);
+      onSelectRoute(null);
+    } else {
+      setTooltipHeight(0);
+      setTooltip({ route, x, y });
+      onSelectRoute(route.id);
+    }
+  }
+
+  return <><View style={styles.topoContainer} onLayout={(event) => setTopoSize(event.nativeEvent.layout)}>
     <Image source={image} resizeMode="stretch" style={styles.topoImage} accessibilityLabel={`Topo ${topo.name}`} />
     <Svg style={StyleSheet.absoluteFill} viewBox="0 0 1024 820" preserveAspectRatio="none">
+      <Rect x="0" y="0" width="1024" height="820" fill="transparent" onPress={() => { setTooltip(null); onSelectRoute(null); }} />
       <Defs><Marker id="routeEnd" markerWidth="10" markerHeight="10" refX="5" refY="5" markerUnits="strokeWidth"><Circle cx="5" cy="5" r="3" fill="white" /></Marker></Defs>
       {paths.map((path, index) => {
         const route = pathsMatch ? routes[index] : null;
@@ -109,7 +139,7 @@ function Topo({ topo, routes, selectedRoute, onSelectRoute }) {
         if (!start) return null;
         const x = Number(start[1]), y = Number(start[2]);
         const active = selectedRoute === route?.id;
-        return <G key={`${index}-${path.d.slice(0, 20)}`} onPress={() => route && onSelectRoute(route.id)}>
+        return <G key={`${index}-${path.d.slice(0, 20)}`} testID={route ? `topo-route-${route.id}` : undefined} onPress={() => selectPath(route, x, y)} accessibilityRole="button" accessibilityLabel={route ? `Informationen zu ${route.name.trim()} auf dem Topo` : undefined}>
           <Path d={path.d} fill="none" stroke={active ? '#ffffff' : '#0f172a'} strokeWidth={active ? 9 : 5.5} opacity={0.9} />
           <Path d={path.d} fill="none" stroke={path.color} strokeWidth={active ? 5 : 3} strokeDasharray={path.dashed ? '10 7' : undefined} markerEnd={path.dot ? 'url(#routeEnd)' : undefined} />
           <Path d={path.d} fill="none" stroke="transparent" strokeWidth={24} />
@@ -120,6 +150,10 @@ function Topo({ topo, routes, selectedRoute, onSelectRoute }) {
         </G>;
       })}
     </Svg>
+    {tooltip && topoSize.width > 0 && <View pointerEvents="none" testID="topo-tooltip" accessibilityLiveRegion="polite" style={[styles.topoTooltip, { width: tooltipWidth, left: tooltipLeft, top: tooltipTop }]} onLayout={(event) => setTooltipHeight(event.nativeEvent.layout.height)}>
+      <Text style={styles.topoTooltipTitle}>{tooltip.route.name.trim()}{tooltip.route.grade ? ` (${tooltip.route.grade})` : ''}</Text>
+      {(tooltip.route.first_ascent?.trim() || tooltip.route.year_first_ascent) ? <Text style={styles.topoTooltipAscent}>Erstbegehung: {[tooltip.route.first_ascent?.trim(), tooltip.route.year_first_ascent || null].filter(Boolean).join(' · ')}</Text> : null}
+    </View>}
   </View>{!pathsMatch && <Text style={styles.warning}>Die Anzahl der Wege und Routen stimmt in diesem Topo nicht überein. Die Zuordnung ist daher nicht verfügbar.</Text>}</>;
 }
 
@@ -129,6 +163,7 @@ export default function RockDetail({ rockId, distribution, onBack }) {
   const [error, setError] = useState('');
   const [sector, setSector] = useState(null);
   const [selectedRoute, setSelectedRoute] = useState(null);
+  const [routeInfo, setRouteInfo] = useState(null);
   const [bottomPanel, setBottomPanel] = useState(null);
   const [photo, setPhoto] = useState(null);
   const topoScrollRef = useRef(null);
@@ -179,15 +214,15 @@ export default function RockDetail({ rockId, distribution, onBack }) {
       {topos.map((item) => <Pressable key={item.id} testID={`topo-tab-${item.id}`} onLayout={(event) => { tabLayouts.current[item.id] = event.nativeEvent.layout; }} onPress={() => selectTopo(item.id)} style={[styles.tab, sector === item.id && styles.tabSelected]} accessibilityRole="tab" accessibilityState={{ selected: sector === item.id }}><Text style={styles.tabText}>{item.name}</Text></Pressable>)}
     </ScrollView>}
     <ScrollView ref={topoScrollRef} testID="topo-content" style={styles.body} contentContainerStyle={styles.bodyContent}>
-      {topo ? <><Topo topo={topo} routes={sectorRoutes} selectedRoute={selectedRoute} onSelectRoute={setSelectedRoute} /></> : <Text style={styles.muted}>Kein Topo verfügbar.</Text>}
+      {topo ? <><Topo key={topo.id} topo={topo} routes={sectorRoutes} selectedRoute={selectedRoute} onSelectRoute={setSelectedRoute} /></> : <Text style={styles.muted}>Kein Topo verfügbar.</Text>}
       {sectorRoutes.map((item, index) => {
         const comments = routeComments[item.id] || [];
         const routeVideos = videos.filter((video) => video.video_routes_id === item.id && typeof video.video_link === 'string' && /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\//i.test(video.video_link));
         const hasDetails = Boolean(item.first_ascent?.trim() || item.year_first_ascent || comments.length);
-        const expanded = hasDetails && selectedRoute === item.id;
         const label = `${index + 1}, ${item.name}, ${item.grade || 'Projekt'}${item.rating > 0 ? `, ${item.rating} ${item.rating === 1 ? 'Stern' : 'Sterne'}` : item.rating === -1 ? ', Sch...tour' : ''}${item.protection === 2 ? ', schlecht abgesichert' : item.protection === 3 ? ', gefährlich abgesichert' : ''}${item.rock_quality === 1 ? ', Felsqualität nicht ideal, Vorsicht Steine' : ''}${routeVideos.length ? ', YouTube-Video verfügbar' : ''}`;
         return <View key={item.id} style={styles.routeItem}>
-          <Pressable testID={`route-${item.id}`} style={[styles.routeRow, selectedRoute === item.id && styles.routeSelected]} onPress={() => setSelectedRoute(selectedRoute === item.id ? null : item.id)} accessibilityRole="button" accessibilityLabel={label} accessibilityState={hasDetails ? { expanded } : undefined} accessibilityActions={routeVideos.map((video, videoIndex) => ({ name: `video-${video.id}`, label: routeVideos.length === 1 ? 'YouTube-Video öffnen' : `YouTube-Video ${videoIndex + 1} öffnen` }))} onAccessibilityAction={(event) => { const video = routeVideos.find((entry) => `video-${entry.id}` === event.nativeEvent.actionName); if (video) openRouteVideo(video.video_link); }}>
+          <View style={[styles.routeRow, selectedRoute === item.id && styles.routeSelected]}>
+          <Pressable testID={`route-${item.id}`} style={styles.routeMain} onPress={() => setSelectedRoute(selectedRoute === item.id ? null : item.id)} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: selectedRoute === item.id }} accessibilityActions={routeVideos.map((video, videoIndex) => ({ name: `video-${video.id}`, label: routeVideos.length === 1 ? 'YouTube-Video öffnen' : `YouTube-Video ${videoIndex + 1} öffnen` }))} onAccessibilityAction={(event) => { const video = routeVideos.find((entry) => `video-${entry.id}` === event.nativeEvent.actionName); if (video) openRouteVideo(video.video_link); }}>
             <Text style={styles.routeNumber}>{index + 1}</Text>
             <View style={styles.routeNameBox}>
               <View style={styles.routeTitleRow}>
@@ -201,16 +236,30 @@ export default function RockDetail({ rockId, distribution, onBack }) {
               </View>
               {item.rock_quality === 1 ? <Text style={styles.routeDetail}>Felsqualität: Vorsicht Steine</Text> : null}
             </View>
-            {hasDetails && (expanded ? <ChevronDown size={20} color="#000" /> : <ChevronRight size={20} color="#000" />)}
           </Pressable>
-          {expanded && <View style={styles.routeExpanded}>
-            {(item.first_ascent?.trim() || item.year_first_ascent) ? <Text style={styles.paragraph}>Erstbegehung: {[item.first_ascent?.trim(), item.year_first_ascent || null].filter(Boolean).join(' · ')}</Text> : null}
-            {comments.map((comment, commentIndex) => <View key={commentIndex} style={[styles.routeComment, commentIndex > 0 && styles.commentDivider]}><Text style={styles.paragraph}>{comment.text}</Text></View>)}
-          </View>}
+          {hasDetails && <Pressable testID={`route-info-${item.id}`} style={styles.routeInfoButton} onPress={() => setRouteInfo(item)} accessibilityRole="button" accessibilityLabel={`Informationen zu ${item.name.trim()} öffnen`}><Info size={20} color="#000" /></Pressable>}
+          </View>
         </View>;
       })}
       {sectorRoutes.length === 0 && <Text style={styles.muted}>Keine Routen in diesem Sektor.</Text>}
     </ScrollView>
+    <Modal visible={routeInfo !== null} transparent animationType="fade" onRequestClose={() => setRouteInfo(null)}>
+      <View style={styles.routeModalOverlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setRouteInfo(null)} accessibilityRole="button" accessibilityLabel="Fenster schließen" />
+        <View style={styles.routeModal} accessibilityViewIsModal>
+          <View style={styles.routeModalHeader}>
+            <View style={styles.routeModalHeading}>
+              <Text style={styles.routeModalTitle} accessibilityRole="header">{routeInfo?.name?.trim()}{routeInfo?.grade ? ` (${routeInfo.grade})` : ''}</Text>
+              {(routeInfo?.first_ascent?.trim() || routeInfo?.year_first_ascent) ? <Text style={styles.routeModalAscent}>Erstbegehung: {[routeInfo?.first_ascent?.trim(), routeInfo?.year_first_ascent || null].filter(Boolean).join(' · ')}</Text> : null}
+            </View>
+            <Pressable testID="close-route-info" onPress={() => setRouteInfo(null)} style={styles.routeModalClose} accessibilityRole="button" accessibilityLabel="Informationen schließen"><X size={21} color="#000" /></Pressable>
+          </View>
+          {(routeComments[routeInfo?.id] || []).length > 0 && <ScrollView style={styles.routeModalScroll} contentContainerStyle={styles.routeModalContent}>
+            {(routeComments[routeInfo?.id] || []).map((comment, index) => <View key={index} style={index > 0 ? styles.commentDivider : undefined}><Text style={styles.paragraph}>{comment.text}</Text></View>)}
+          </ScrollView>}
+        </View>
+      </View>
+    </Modal>
     <View style={styles.rockBottomBar}>
       <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.rockBottomContent}>
       <Pressable testID="rock-general" style={styles.descriptionButton} onPress={() => setBottomPanel('general')} accessibilityRole="button" accessibilityLabel="Allgemein öffnen">
@@ -253,7 +302,19 @@ export default function RockDetail({ rockId, distribution, onBack }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' }, screen: { flex: 1, padding: 22 }, header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 }, headingRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, backButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 18 }, title: { flex: 1, color: '#000', fontSize: 29, fontWeight: '700' }, iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 9 }, warning: { color: '#000', backgroundColor: '#fff0e8', padding: 10, marginTop: 8 },
-  tabsScroll: { flexGrow: 0, borderBottomWidth: 1, borderColor: '#e5e7eb' }, tabs: { paddingHorizontal: 12 }, tab: { paddingHorizontal: 12, paddingVertical: 12, borderBottomWidth: 2, borderColor: 'transparent' }, tabSelected: { borderColor: '#000' }, tabText: { color: '#000', fontSize: 13 }, body: { flex: 1 }, bodyContent: { paddingHorizontal: 12, paddingBottom: 24 }, sectorTitle: { color: '#000', fontSize: 17, fontWeight: '600', marginVertical: 12 }, topoContainer: { width: '100%', aspectRatio: 1024 / 820, backgroundColor: '#f1f1f1', overflow: 'hidden' }, topoImage: { width: '100%', height: '100%' }, muted: { color: '#000', paddingVertical: 14 }, routeItem: { borderBottomWidth: 1, borderColor: '#e5e7eb' }, routeRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, paddingVertical: 8 }, routeSelected: { backgroundColor: '#f7f9f7' }, routeNumber: { width: 25, color: '#000' }, routeNameBox: { flex: 1 }, routeTitleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 }, routeName: { color: '#000', fontSize: 15, fontWeight: '500' }, routeStars: { flexDirection: 'row', alignItems: 'center', gap: 1 }, routeDetail: { color: '#000', fontSize: 12, marginTop: 2 }, routeExpanded: { paddingLeft: 43, paddingRight: 12, paddingVertical: 12, gap: 8, backgroundColor: '#f7f9f7' }, routeComment: { gap: 4 }, commentDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#cbd2cd', paddingTop: 10, marginTop: 4 }, routeGrade: { color: '#000', fontWeight: '700', marginLeft: 8 },
+  tabsScroll: { flexGrow: 0, borderBottomWidth: 1, borderColor: '#e5e7eb' }, tabs: { paddingHorizontal: 12 }, tab: { paddingHorizontal: 12, paddingVertical: 12, borderBottomWidth: 2, borderColor: 'transparent' }, tabSelected: { borderColor: '#000' }, tabText: { color: '#000', fontSize: 13 }, body: { flex: 1 }, bodyContent: { paddingHorizontal: 12, paddingBottom: 24 }, sectorTitle: { color: '#000', fontSize: 17, fontWeight: '600', marginVertical: 12 }, topoContainer: { width: '100%', aspectRatio: 1024 / 820, backgroundColor: '#f1f1f1', overflow: 'hidden' }, topoImage: { width: '100%', height: '100%' }, muted: { color: '#000', paddingVertical: 14 }, routeItem: { borderBottomWidth: 1, borderColor: '#e5e7eb' }, routeRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }, routeMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, minHeight: 52 }, routeInfoButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, routeSelected: { backgroundColor: '#f7f9f7' }, routeNumber: { width: 25, color: '#000' }, routeNameBox: { flex: 1 }, routeTitleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 }, routeName: { color: '#000', fontSize: 15, fontWeight: '500' }, routeStars: { flexDirection: 'row', alignItems: 'center', gap: 1 }, routeDetail: { color: '#000', fontSize: 12, marginTop: 2 }, commentDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#cbd2cd', paddingTop: 10, marginTop: 4 }, routeGrade: { color: '#000', fontWeight: '700', marginLeft: 8 },
+  topoTooltip: { position: 'absolute', backgroundColor: '#fff', borderWidth: 1, borderColor: '#111', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8, elevation: 5, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+  topoTooltipTitle: { color: '#000', fontSize: 13, fontWeight: '600' },
+  topoTooltipAscent: { color: '#000', fontSize: 12, marginTop: 5, paddingTop: 5, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#cbd2cd' },
+  routeModalOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20, backgroundColor: 'rgba(0,0,0,0.4)' },
+  routeModal: { width: '100%', maxWidth: 480, maxHeight: '80%', backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
+  routeModalHeader: { flexDirection: 'row', alignItems: 'flex-start', padding: 18, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#d1d5db' },
+  routeModalHeading: { flex: 1, paddingRight: 8 },
+  routeModalTitle: { color: '#000', fontSize: 20, fontWeight: '700' },
+  routeModalAscent: { color: '#000', fontSize: 14, lineHeight: 21, marginTop: 6 },
+  routeModalClose: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  routeModalScroll: { flexGrow: 0 },
+  routeModalContent: { padding: 18 },
   chart: { marginTop: 4, marginBottom: 16 },
   chartTotal: { color: '#000', fontSize: 13, fontWeight: '600', marginBottom: 6 },
   chartLegend: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
