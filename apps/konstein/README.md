@@ -2,6 +2,10 @@
 
 The app imports `assets/konstein.db` on first launch, then reads crags and routes from the device's SQLite copy. Start it with `npx expo start` and open it on iOS or Android with Expo Go. The example is a local database query, not an API fetch.
 
+## Project structure
+
+Expo Router defines the main tabs in `src/app/(tabs)` and rock details in `src/app/rock/[id].js`. The root layout provides the bundled SQLite database to every screen. Shared screen logic is in `App.js` and `RockDetail.js`, and database queries are in `database/queries.js`.
+
 ## Rebuild the bundled data
 
 With Python 3, run:
