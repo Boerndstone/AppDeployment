@@ -7,20 +7,42 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
+// Source: website assets/frontend/scss/config/_nbk-variables.scss.
+export const BrandColors = {
+  red: '#EA5056',
+  purple: '#672450',
+  white: '#FFFFFF',
+  black: '#000000',
+  gray100: '#F2F1EE',
+  gray200: '#F7F7F7',
+  gray300: '#AAAAAA',
+  gray400: '#717171',
+  gray500: '#646464',
+  gray600: '#1C1C1C',
+  gray700: '#222222',
+} as const;
+
+// Semantic roles adapt the website palette for light and dark mobile interfaces.
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: BrandColors.black,
+    background: BrandColors.white,
+    backgroundElement: BrandColors.gray100,
+    backgroundSelected: BrandColors.gray300,
+    textSecondary: BrandColors.gray500,
+    primary: BrandColors.red,
+    onPrimary: BrandColors.black,
+    border: BrandColors.gray400,
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: BrandColors.white,
+    background: BrandColors.gray600,
+    backgroundElement: BrandColors.gray700,
+    backgroundSelected: BrandColors.gray500,
+    textSecondary: BrandColors.gray300,
+    primary: BrandColors.red,
+    onPrimary: BrandColors.black,
+    border: BrandColors.gray300,
   },
 } as const;
 

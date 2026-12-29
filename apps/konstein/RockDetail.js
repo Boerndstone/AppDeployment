@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, Linking, Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, G, Marker, Path, Rect, Circle, Text as SvgText } from 'react-native-svg';
 import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowLeft, ChevronLeft, ChevronRight, FileText, Flower2, Image as ImageIcon, Info, Leaf, MapPin, Skull, Star, Trash, TriangleAlert, TvMinimalPlay, X } from 'lucide-react-native';
 import { galleryImages, topoImages } from './rockAssets';
 import routeComments from './routeComments.json';
 import { getRockDetails } from './database/queries';
+import AccordionSection from './components/AccordionSection';
 
 // The export contains PHP-style path arrays; these values are data, never evaluated as code.
 function parsePaths(raw) {
@@ -202,6 +203,7 @@ export default function RockDetail({ rockId, distribution, onBack }) {
   const sectorRoutes = topo ? routes.filter((route) => route.topo_id === topo.number) : routes;
   const boolText = (value, yes, no) => value === 1 ? yes : value === 0 ? no : 'Keine Angabe';
   const openRouteVideo = (url) => Linking.openURL(url).catch(() => Alert.alert('Video konnte nicht geöffnet werden', 'Bitte überprüfe deine Verbindung und versuche es erneut.'));
+  const Sheet = bottomPanel === 'info' ? SafeAreaView : View;
   return <View style={styles.container}>
     <View style={styles.header}>
       <View style={styles.headingRow}>
@@ -261,40 +263,39 @@ export default function RockDetail({ rockId, distribution, onBack }) {
       </View>
     </Modal>
     <View style={styles.rockBottomBar}>
-      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.rockBottomContent}>
-      <Pressable testID="rock-general" style={styles.descriptionButton} onPress={() => setBottomPanel('general')} accessibilityRole="button" accessibilityLabel="Allgemein öffnen">
-        <Info size={21} color="#000" /><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.descriptionButtonText}>Allgemein</Text>
-      </Pressable>
-      <Pressable testID="rock-description" style={styles.descriptionButton} onPress={() => setBottomPanel('description')} accessibilityRole="button" accessibilityLabel="Beschreibung öffnen">
-        <FileText size={21} color="#000" /><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.descriptionButtonText}>Beschreibung</Text>
-      </Pressable>
-      <Pressable testID="rock-access" style={styles.descriptionButton} onPress={() => setBottomPanel('access')} accessibilityRole="button" accessibilityLabel="Anfahrt und Zustieg öffnen">
-        <MapPin size={21} color="#000" /><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.descriptionButtonText}>Anfahrt & Zustieg</Text>
-      </Pressable>
-      <Pressable testID="rock-nature" style={styles.descriptionButton} onPress={() => setBottomPanel('nature')} accessibilityRole="button" accessibilityLabel="Naturschutz öffnen">
-        <Leaf size={21} color="#000" /><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.descriptionButtonText}>Naturschutz</Text>
-      </Pressable>
-      {cleanText(translation?.flowers) ? <Pressable testID="rock-flowers" style={styles.descriptionButton} onPress={() => setBottomPanel('flowers')} accessibilityRole="button" accessibilityLabel="Pflanzen öffnen">
-        <Flower2 size={21} color="#000" /><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.descriptionButtonText}>Pflanzen</Text>
-      </Pressable> : null}
-      {galleryPhotos.length > 0 && <Pressable testID="rock-photos" style={styles.descriptionButton} onPress={() => setBottomPanel('photos')} accessibilityRole="button" accessibilityLabel="Bilder öffnen">
-        <ImageIcon size={21} color="#000" /><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.descriptionButtonText}>Bilder</Text>
-      </Pressable>}
-      </ScrollView>
+      <View style={styles.rockBottomContent}>
+        <Pressable testID="rock-info" style={styles.descriptionButton} onPress={() => setBottomPanel('info')} accessibilityRole="button" accessibilityLabel="Felsinformationen öffnen">
+          <Info size={21} color="#000" /><Text style={styles.descriptionButtonText}>Informationen</Text>
+        </Pressable>
+        {galleryPhotos.length > 0 && <Pressable testID="rock-photos" style={styles.descriptionButton} onPress={() => setBottomPanel('photos')} accessibilityRole="button" accessibilityLabel="Bilder öffnen">
+          <ImageIcon size={21} color="#000" /><Text style={styles.descriptionButtonText}>Bilder</Text>
+        </Pressable>}
+      </View>
     </View>
     <Modal visible={bottomPanel !== null} transparent animationType="slide" onRequestClose={() => photo ? setPhoto(null) : setBottomPanel(null)}>
       {photo ? <PhotoViewer photos={galleryPhotos} initialPhotoId={photo.id} onClose={() => setPhoto(null)} /> : <View style={styles.descriptionOverlay}>
-        <Pressable style={styles.descriptionScrim} onPress={() => setBottomPanel(null)} accessibilityRole="button" accessibilityLabel="Fenster schließen" />
-        <View style={styles.descriptionSheet} accessibilityViewIsModal>
-          <View style={styles.drawerHeader}><Text style={styles.drawerTitle}>{bottomPanel === 'general' ? 'Allgemein' : bottomPanel === 'access' ? 'Anfahrt & Zustieg' : bottomPanel === 'nature' ? 'Naturschutz' : bottomPanel === 'flowers' ? 'Pflanzen' : bottomPanel === 'photos' ? 'Bilder' : 'Beschreibung'}</Text><Pressable testID="close-description" onPress={() => setBottomPanel(null)} accessibilityRole="button" accessibilityLabel="Schließen" style={styles.iconButton}><X size={21} color="#000" /></Pressable></View>
-          <ScrollView contentContainerStyle={styles.descriptionContent}>{bottomPanel === 'general' ? <>
-            <GradeChart distribution={distribution} routeCount={routes.length} />
-            <InfoRow label="Routen" value={String(routes.length)} /><InfoRow label="Höhe" value={rock.height != null ? `${rock.height} m` : null} /><InfoRow label="Ausrichtung" value={rock.orientation} />
-            <InfoRow label="Sonne" value={boolText(rock.sunny, 'sonnig', 'keine Sonne')} /><InfoRow label="Kindereignung" value={boolText(rock.child_friendly, 'gut geeignet', 'nicht gut geeignet')} /><InfoRow label="Regenschutz" value={boolText(rock.rain, 'regensicher', 'nicht regensicher')} />
-            <InfoRow label="Jahreszeit" value={rock.season} /><InfoRow label="Zone" value={rock.zone != null ? String(rock.zone) : null} /><InfoRow label="GPS" value={rock.lat != null && rock.lng != null ? `${rock.lat}, ${rock.lng}` : null} />
-            {rock.lat != null && rock.lng != null && <ExternalLink url={`https://www.openstreetmap.org/?mlat=${rock.lat}&mlon=${rock.lng}#map=16/${rock.lat}/${rock.lng}`} label="Karte öffnen" />}
-          </> : bottomPanel === 'photos' ? <View style={styles.gallery}>{galleryPhotos.map((item) => <Pressable key={item.id} testID={`gallery-photo-${item.id}`} style={styles.galleryItem} onPress={() => setPhoto(item)} accessibilityRole="button" accessibilityLabel={item.description || 'Bild öffnen'}><Image source={galleryImages[item.id]} style={styles.galleryImage} /></Pressable>)}</View> : <Text style={styles.paragraph}>{bottomPanel === 'access' ? (cleanText(translation?.access) || 'Keine Informationen zu Anfahrt und Zustieg verfügbar.') : bottomPanel === 'nature' ? (cleanText(translation?.nature) || 'Keine Informationen zum Naturschutz verfügbar.') : bottomPanel === 'flowers' ? cleanText(translation?.flowers) : (cleanText(translation?.description) || 'Keine Beschreibung verfügbar.')}</Text>}</ScrollView>
-        </View>
+        {bottomPanel !== 'info' && <Pressable style={styles.descriptionScrim} onPress={() => setBottomPanel(null)} accessibilityRole="button" accessibilityLabel="Fenster schließen" />}
+        <Sheet style={[styles.descriptionSheet, bottomPanel === 'info' && styles.fullDescriptionSheet]} accessibilityViewIsModal>
+          <View style={styles.drawerHeader}>
+            <Text style={styles.drawerTitle} accessibilityRole="header">{bottomPanel === 'photos' ? 'Bilder' : 'Felsinformationen'}</Text>
+            <Pressable testID="close-description" onPress={() => setBottomPanel(null)} accessibilityRole="button" accessibilityLabel="Schließen" style={styles.iconButton}><X size={21} color="#000" /></Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.descriptionContent}>
+            {bottomPanel === 'photos' ? <View style={styles.gallery}>{galleryPhotos.map((item) => <Pressable key={item.id} testID={`gallery-photo-${item.id}`} style={styles.galleryItem} onPress={() => setPhoto(item)} accessibilityRole="button" accessibilityLabel={item.description || 'Bild öffnen'}><Image source={galleryImages[item.id]} style={styles.galleryImage} /></Pressable>)}</View> : <>
+              <AccordionSection id="general" title="Allgemein" Icon={Info}>
+                <GradeChart distribution={distribution} routeCount={routes.length} />
+                <InfoRow label="Routen" value={String(routes.length)} /><InfoRow label="Höhe" value={rock.height != null ? `${rock.height} m` : null} /><InfoRow label="Ausrichtung" value={rock.orientation} />
+                <InfoRow label="Sonne" value={boolText(rock.sunny, 'sonnig', 'keine Sonne')} /><InfoRow label="Kindereignung" value={boolText(rock.child_friendly, 'gut geeignet', 'nicht gut geeignet')} /><InfoRow label="Regenschutz" value={boolText(rock.rain, 'regensicher', 'nicht regensicher')} />
+                <InfoRow label="Jahreszeit" value={rock.season} /><InfoRow label="Zone" value={rock.zone != null ? String(rock.zone) : null} /><InfoRow label="GPS" value={rock.lat != null && rock.lng != null ? `${rock.lat}, ${rock.lng}` : null} />
+                {rock.lat != null && rock.lng != null && <ExternalLink url={`https://www.openstreetmap.org/?mlat=${rock.lat}&mlon=${rock.lng}#map=16/${rock.lat}/${rock.lng}`} label="Karte öffnen" />}
+              </AccordionSection>
+              <AccordionSection id="description" title="Beschreibung" Icon={FileText}><Text style={styles.paragraph}>{cleanText(translation?.description) || 'Keine Beschreibung verfügbar.'}</Text></AccordionSection>
+              <AccordionSection id="access" title="Anfahrt & Zustieg" Icon={MapPin}><Text style={styles.paragraph}>{cleanText(translation?.access) || 'Keine Informationen zu Anfahrt und Zustieg verfügbar.'}</Text></AccordionSection>
+              <AccordionSection id="nature" title="Naturschutz" Icon={Leaf}><Text style={styles.paragraph}>{cleanText(translation?.nature) || 'Keine Informationen zum Naturschutz verfügbar.'}</Text></AccordionSection>
+              {cleanText(translation?.flowers) ? <AccordionSection id="flowers" title="Pflanzen" Icon={Flower2}><Text style={styles.paragraph}>{cleanText(translation?.flowers)}</Text></AccordionSection> : null}
+            </>}
+          </ScrollView>
+        </Sheet>
       </View>}
     </Modal>
   </View>;
@@ -329,12 +330,13 @@ const styles = StyleSheet.create({
   barCount: { position: 'absolute', top: -15, alignSelf: 'center', color: '#000', fontSize: 10 },
   barLabel: { color: '#000', fontSize: 10, paddingTop: 3 },
   rockBottomBar: { borderTopWidth: 1, borderColor: '#e1e5e1', backgroundColor: '#fff' },
-  rockBottomContent: { flexGrow: 1, paddingHorizontal: 6, paddingVertical: 6 },
+  rockBottomContent: { flexDirection: 'row', paddingHorizontal: 6, paddingVertical: 6 },
   descriptionButton: { flex: 1, minWidth: 84, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 4 },
   descriptionButtonText: { color: '#000', fontSize: 11, fontWeight: '700' },
   descriptionOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
   descriptionScrim: { flex: 1 },
   descriptionSheet: { backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: '75%', paddingTop: 16, paddingBottom: 24 },
+  fullDescriptionSheet: { flex: 1, maxHeight: '100%', borderTopLeftRadius: 0, borderTopRightRadius: 0, paddingTop: 0, paddingBottom: 0 },
   descriptionContent: { paddingHorizontal: 16, paddingBottom: 16 },
   drawerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 10 }, drawerTitle: { color: '#000', fontSize: 20, fontWeight: '700', flex: 1 }, infoRow: { flexDirection: 'row', paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#ddd' }, infoLabel: { color: '#000', flex: 1 }, infoValue: { color: '#000', flex: 1 }, paragraph: { color: '#000', fontSize: 14, lineHeight: 21 }, link: { color: '#000', textDecorationLine: 'underline', paddingVertical: 8 }, gallery: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 }, galleryItem: { width: '31%', aspectRatio: 1 }, galleryImage: { width: '100%', height: '100%' }, photoOverlay: { flex: 1, backgroundColor: '#000', paddingTop: 44, paddingBottom: 24 },
   photoHeader: { minHeight: 48, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
