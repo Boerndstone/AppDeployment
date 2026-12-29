@@ -1,21 +1,29 @@
 {
   "expo": {
-    "name": "konstein",
+    "name": "Konstein",
     "slug": "konstein",
+    "description": "Konstein ist ein mobiler Kletterführer für das Klettergebiet Konstein. Entdecke Felsen und Routen, filtere nach Eigenschaften wie Sonneneinstrahlung und Kindereignung und erkunde Topos mit eingezeichneten Routen. Die App bietet außerdem Informationen zu Schwierigkeitsgraden, Erstbegehungen, Zustiegen und Naturschutz sowie Bilder und eine Zeichenerklärung. Fels- und Routendaten sind auch offline verfügbar.",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "buildNumber": "1.0.0",
+      "supportsTablet": true,
+      "bundleIdentifier": "com.boerndstone.konstein",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "package": "com.boerndstone.konstein"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -24,6 +32,16 @@
       "expo-sqlite",
       "expo-router"
     ],
-    "scheme": "konstein"
+    "scheme": "konstein",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "92aa515a-58d0-4a20-ab60-070a0029da0b"
+      }
+    }
   }
 }
